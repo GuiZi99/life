@@ -19,8 +19,8 @@ if (!html.includes('<!--STYLE-->') || !html.includes('<!--SCRIPT-->')) {
 }
 const css = read('styles.css').trim();
 const js = ORDER.map(name => `/* ===== ${name} ===== */\n${read(name).trim()}`).join('\n\n');
-html = html.replace('<!--STYLE-->', `<style>\n${css}\n</style>`);
-html = html.replace('<!--SCRIPT-->', `<script>\n${js}\n</script>`);
+html = html.replace('<!--STYLE-->', () => `<style>\n${css}\n</style>`);
+html = html.replace('<!--SCRIPT-->', () => `<script>\n${js}\n</script>`);
 
 fs.mkdirSync(DIST, { recursive: true });
 const out = path.join(DIST, 'index.html');
