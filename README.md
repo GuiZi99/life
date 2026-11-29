@@ -8,7 +8,7 @@
 - 四个页面：今日、模块、感悟、教练
 - AI 报告：`deepseek-flash`，手动点击才生成
 - 没有 Key 时可以回退到本地规则报告
-- 数据只保存在当前设备浏览器
+- 数据存在当前设备浏览器，可用同步码加密同步到云端
 - 支持 JSON 备份 / 恢复、深色模式
 - 内置示例模式，可以先看再填自己的数据
 
@@ -20,11 +20,11 @@
 
 - 首次使用先在「设置 → AI 报告」填写 DeepSeek Key；Key 只保存在这台手机上，不进入 JSON 备份。
 - 免费版 Netlify 会在页面底部显示一个 “Powered by Netlify” 徽标；我已经用 CSS 把它抬到导航栏上方，不挡底部按钮。若想去掉徽标，需要升级 Netlify 或改用 Cloudflare Pages。
-- 数据仍然只存在当前浏览器的 localStorage。换设备、换网址、清理浏览器前，先在设置里导出 JSON。
+- 数据默认只存在当前浏览器的 localStorage；打开「设置 → 云端同步」后，两台设备可用同一串同步码互通。换设备、换网址、清理浏览器前，先导出 JSON 或开启同步。
 
 ### 之后如何重新部署
 
-项目已包含 `netlify.toml`、`netlify/functions/health.js`、`netlify/functions/report.js`，静态文件在 `dist/`。
+项目已包含 `netlify.toml`、`netlify/functions/health.js`、`netlify/functions/report.js`、`netlify/functions/sync.js`，静态文件在 `dist/`。`netlify.toml` 的构建命令是 `node build.mjs`，所以接上 GitHub 后 Netlify 也能直接构建。
 
 在电脑上双击运行或在项目目录执行：
 
@@ -32,7 +32,7 @@
 powershell -ExecutionPolicy Bypass -File .\deploy.ps1
 ```
 
-它会自动做三件事：检查 `src/*.js` 与 Netlify 函数语法 → `python build.py` 生成单文件 → 发布到 Netlify 生产环境。部署完成后手机刷新同一网址即可看到新版本，不需要重新添加主屏幕。
+它会自动做四件事：检查 `src/*.js` 与 Netlify 函数语法 → `python build.py` 生成单文件 → 用 esbuild 把同步函数打成自包含文件 → 发布到 Netlify 生产环境。部署完成后手机刷新同一网址即可看到新版本，不需要重新添加主屏幕。
 
 也可以手动执行：
 
@@ -42,7 +42,32 @@ npx netlify-cli deploy --prod --dir=dist --functions=netlify/functions
 
 如果要让 AI 使用服务端 Key，在 Netlify 项目 Settings → Environment Variables 添加 `DEEPSEEK_API_KEY`，再重新部署；否则在手机设置里填 Key 即可。
 
-> **代码更新 ≠ 数据同步**：部署只替换网页文件，浏览器里的 localStorage 记录会保留。手机和电脑仍是两份本地数据；需要两端一致时，用「设置 → 导出备份 / 导入备份」，或后续接云端同步。
+### GitHub 自动构建
+
+`netlify.toml` 已经配置了 `command = "node build.mjs"`，所以 GitHub 仓库接到 Netlify 后，每次 push 都会自动构建并发布。当前代码已经在一个本地 git 仓库里提交；还差一次 GitHub 账号授权来创建远端仓库：
+
+1. 在 GitHub 新建一个空仓库（不要勾选 README）。
+2. 在项目目录执行：
+   ```bash
+   git remote add origin https://github.com/<你的用户名>/<仓库名>.git
+   git push -u origin main
+   ```
+3. 在 Netlify 项目 Settings → Build & deploy → Link repository，选择这个仓库；构建命令保持 `node build.mjs`，发布目录 `dist`。
+
+之后电脑上改完代码，`git add . && git commit -m "..." && git push`，Netlify 会自动发布到同一网址。
+
+> **代码更新 ≠ 数据同步**：部署只替换网页文件，浏览器里的 localStorage 记录会保留。手机和电脑仍是两份本地数据；需要两端一致时，用「设置 → 云端同步」连同一串同步码。
+
+## 云端同步
+
+在「设置 → 云端同步」里生成一串同步码，另一台设备输入同一串码即可：
+
+- 同步码是唯一钥匙，不进入 JSON 备份；忘记后无法找回云端记录。
+- 记录在浏览器里先用同步码派生的密钥加密（PBKDF2 + AES-GCM），服务器只保存密文。
+- 两台设备都开启后，改动会在约 1.6 秒后自动上传；冲突采用 last-write-wins，以最后保存的一份为准。
+- 云端记录存在 Netlify Blobs，需要联网；读取/写入通过 `/api/sync`。
+
+> 同步码本身不会上传；但如果你在公共网络里打开应用，请只在自己的设备上保存同步码。
 
 > **换网址后数据不会自动跟过去**：浏览器的 localStorage 按域名隔离。先在旧地址「设置 → 导出备份」，再到新地址「设置 → 导入备份」。AI Key 也要在新地址重新填写（除非使用服务端环境变量）。
 
@@ -192,11 +217,11 @@ DeepSeek 当前接口支持 `deepseek-flash` 和 `deepseek-v4-pro`，默认用 `
 ## 数据与隐私
 
 - 所有生活记录存在浏览器 `localStorage`，键名 `guijia.life.v2`
-- AI Key 单独存在 `guijia.ai.v1`，不进入 JSON 备份
-- 平时不上传服务器；只有你点「生成今日报告」时，才会把当天摘要通过本地 `serve.py` 发给 DeepSeek
-- 本地服务不记录请求正文，也不把 Key 写入文件；DeepSeek 侧的数据处理以其服务条款为准
+- 同步码和 AI Key 分别存在 `guijia.sync.v1`、`guijia.ai.v1`，都不进入 JSON 备份
+- 只有你点「生成今日报告」时，才会把当天摘要通过 Netlify 函数发给 DeepSeek；函数不记录请求正文
+- 云端同步只上传加密后的记录密文，服务器不保存明文
 - 不做账号，不接银行、不接手环
-- 换设备、清理浏览器数据、使用无痕模式前，请在「设置 → 导出备份」保存 JSON
+- 换设备、清理浏览器数据、使用无痕模式前，请在「设置 → 导出备份」保存 JSON，或先开启云端同步
 - 恢复时用「设置 → 导入备份」，会覆盖当前设备上的记录
 - 示例模式（URL 带 `?demo=1`）只使用内存数据，不写入本地存储
 
@@ -219,8 +244,12 @@ src/
   core.js       数据模型、家务排期、睡眠计算、感悟记忆、教练报告
   views.js      今日 / 模块 / 感悟 / 教练四个页面
   sheets.js     储蓄、运动、睡眠、设置表单
-  app.js        路由、渲染、事件委托、导入导出、主题
-build.py        把 CSS/JS 内联进 dist/index.html
+  app.js        路由、渲染、事件委托、导入导出、主题、AI 与同步
+build.py        把 CSS/JS 内联进 dist/index.html（本地）
+build.mjs       同一构建逻辑的 Node 版，供 Netlify 使用
+netlify/functions/  AI 代理与云端同步函数
+netlify/sync-source.js  同步函数源码；发布前由 deploy.ps1 重新打包
+deploy.ps1      构建 + 打包同步函数 + 发布 Netlify
 serve.py        局域网预览服务
 dist/index.html 最终交付文件
 ```
@@ -230,15 +259,16 @@ dist/index.html 最终交付文件
 ## 已知边界
 
 - 不是原生 App，没有系统级推送；所有记录和回看都在打开应用后手动查看
-- AI 报告需要网络和可运行 `serve.py` 的电脑（或自己部署同样的 `/api/report` 后端）；直接打开静态文件只能本地规则生成
+- AI 报告需要网络；直接打开静态文件只能本地规则生成，公网部署由 Netlify 函数转发
 - 模型名必须在你使用的接口中存在；`deepseek-flash` 不可用时会返回错误，不会静默换成别的模型
-- 没有云同步、多人共享、银行账单导入
+- 云端同步是 last-write-wins，没有逐条合并；两端同时改同一条记录时，后保存的覆盖先保存的
+- 同步码丢失后无法恢复云端密文；请把它和 JSON 备份分开保存
 - 睡眠、储蓄、运动都是手动记录，不自动同步手环或账户
 - 教练报告是 AI 生成的文字，不构成医疗、心理或财务建议
 - 家务清单和目标按本次对话固定在代码里，应用内暂不提供增删改；需要调整可以直接告诉我重新生成
 - iPhone 本地文件打开体验受系统限制，优先用局域网地址或静态托管
-- 数据只在这台设备上，设备丢失 / 浏览器清理后无法找回，除非有导出的 JSON
+- 没有导出 JSON 且未开启同步时，设备丢失 / 浏览器清理后无法找回记录
 
 ## 版本
 
-2.1.0 — 教练报告接入 DeepSeek `deepseek-flash`：BYOK / 环境变量两种配置、异步生成、加载与错误态、本地规则兜底；报告会标注 AI 或本地来源
+2.1.0 — 教练报告接入 DeepSeek `deepseek-flash`：BYOK / 环境变量两种配置、异步生成、加载与错误态、本地规则兜底；报告会标注 AI 或本地来源。新增云端同步：同步码 + AES-GCM 加密、Netlify Blobs、last-write-wins。

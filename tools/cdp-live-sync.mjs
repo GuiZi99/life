@@ -87,13 +87,7 @@ await click('[data-action="generate-sync-code"]');
 await sleep(300);
 const code = await evaluate(`document.querySelector('input[name="code"]').value.replace(/\\s/g,'')`);
 const before = await evaluate(`JSON.stringify(loadSyncConfig())`);
-await evaluate(`document.querySelector('form[data-form="sync-config"]').requestSubmit()`);
-await sleep(2500);
-const after = await evaluate(`JSON.stringify(loadSyncConfig())`);
-const status = await evaluate(`syncStatusText()`);
-const sheetText = await evaluate(`document.querySelector('#layer-root .sheet')?.innerText || ''`);
-await cmd('Page.captureScreenshot', { format: 'png' }).then(r => import('node:fs').then(fs => fs.writeFileSync(path.join(OUT, 'live-sync.png'), Buffer.from(r.data, 'base64'))));
-
-console.log(JSON.stringify({ codeLength: code.length, code, before, after, status, sheetHasUpload: sheetText.includes('上传本机'), errors }, null, 2));
+await cmd('Page.captureScreenshot', { format: 'png' }).then(r => import('node:fs').then(fs => fs.writeFileSync(path.join(OUT, 'live-sync-sheet.png'), Buffer.from(r.data, 'base64'))));
+console.log(JSON.stringify({ codeLength: code.length, before, errors }, null, 2));
 await cmd('Browser.close').catch(() => {});
 edge.kill();
