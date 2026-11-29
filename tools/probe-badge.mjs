@@ -1,0 +1,33 @@
+import { spawn } from 'node:child_process';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const PORT = 9343;
+const ROOT = path.resolve(process.argv[2] || '.');
+const OUT = path.join(ROOT, 'shots');
+const PROFILE = path.join(OUT, '.probe-badge');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await mkdir(OUT, { recursive: true });
+await rm(PROFILE, { recursive: true, force: true });
+const edge = spawn(EDGE, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore' });
+for (let i = 0; i < 80; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/list`); if (r.ok) { var targets = await r.json(); break; } } catch {} await sleep(150); }
+const target = targets.find((t) => t.type === 'page');
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+let id = 0; const pending = new Map();
+ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id) { const p = pending.get(m.id); if (p) { pending.delete(m.id); p(m.result); } } });
+const cmd = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+await cmd('Runtime.enable'); await cmd('Page.enable');
+await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await cmd('Page.navigate', { url: 'https://guijia-life-coach.netlify.app/' });
+await sleep(3000);
+const before = await cmd('Runtime.evaluate', { expression: `(() => { const f=document.getElementById('nl-badge-frame'); if(!f) return null; const s=getComputedStyle(f); const b=f.getBoundingClientRect(); return {position:s.position,bottom:s.bottom,right:s.right,width:s.width,height:s.height,z:s.zIndex,rect:{x:b.x,y:b.y,w:b.width,h:b.height}} })()`, returnByValue: true });
+console.log('before', JSON.stringify(before.result.value));
+await cmd('Runtime.evaluate', { expression: `(() => { const s=document.createElement('style'); s.textContent='#nl-badge-frame{bottom:calc(78px + env(safe-area-inset-bottom))!important;right:10px!important;z-index:20!important;transform:scale(.82);transform-origin:bottom right}'; document.head.appendChild(s); return true })()`, returnByValue: true });
+await sleep(500);
+const after = await cmd('Runtime.evaluate', { expression: `(() => { const f=document.getElementById('nl-badge-frame'); const s=getComputedStyle(f); const b=f.getBoundingClientRect(); return {position:s.position,bottom:s.bottom,right:s.right,width:s.width,height:s.height,z:s.zIndex,rect:{x:b.x,y:b.y,w:b.width,h:b.height}} })()`, returnByValue: true });
+console.log('after', JSON.stringify(after.result.value));
+const cap = await cmd('Page.captureScreenshot', { format: 'png', fromSurface: true });
+await writeFile(path.join(OUT, 'live-badge-shift.png'), Buffer.from(cap.data, 'base64'));
+ws.close(); edge.kill();

@@ -1,0 +1,14 @@
+{
+  "name": "guijia-life-coach",
+  "private": true,
+  "version": "2.1.0",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+.netlify/
+shots/
+dist/
+__pycache__/
+*.pyc
+sync-test.json
+gh.zip
