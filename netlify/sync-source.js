@@ -14,6 +14,22 @@ function reply(statusCode, body) {
   return { statusCode, headers: HEADERS, body: JSON.stringify(body) };
 }
 
+function headerValue(event, name) {
+  const headers = event.headers || {};
+  const wanted = name.toLowerCase();
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === wanted) return headers[key];
+  }
+  return undefined;
+}
+
+function countHeader(event, name) {
+  const raw = headerValue(event, name);
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
+
 function codeFrom(event) {
   const headers = event.headers || {};
   const raw = headers.authorization || headers.Authorization || '';
@@ -65,7 +81,9 @@ exports.handler = async function handler(event) {
         payload: record.payload,
         updatedAt: Number(record.updatedAt) || 0,
         deviceId: String(record.deviceId || ''),
-        savedAt: Number(record.savedAt) || 0
+        savedAt: Number(record.savedAt) || 0,
+        sleepCount: Number(record.sleepCount) || 0,
+        insightsCount: Number(record.insightsCount) || 0
       });
     }
 
@@ -96,11 +114,36 @@ exports.handler = async function handler(event) {
       return reply(400, { ok: false, error: '缺少更新时间。' });
     }
 
+    const sleepCount = countHeader(event, 'x-sync-sleep');
+    const insightsCount = countHeader(event, 'x-sync-insights');
+    const hasCounts = sleepCount !== null && insightsCount !== null;
+    const existing = await store.get(key, { type: 'json' });
+    const existingRich = !!existing
+      && (Number(existing.sleepCount || 0) + Number(existing.insightsCount || 0) > 0);
+
+    // 防止旧版/空白手机把已有的睡眠和感悟覆盖掉。
+    if (existingRich) {
+      if (!hasCounts) {
+        return reply(409, {
+          ok: false,
+          error: '这次上传没有带记录计数，已拒绝覆盖云端。请刷新手机页面后重试。'
+        });
+      }
+      if (sleepCount + insightsCount === 0) {
+        return reply(409, {
+          ok: false,
+          error: '这次上传没有睡眠或感悟记录，已拒绝覆盖云端。请先刷新页面再下载云端。'
+        });
+      }
+    }
+
     await store.setJSON(key, {
       payload,
       updatedAt,
       deviceId,
-      savedAt: Date.now()
+      savedAt: Date.now(),
+      sleepCount: hasCounts ? sleepCount : 0,
+      insightsCount: hasCounts ? insightsCount : 0
     });
 
     return reply(200, { ok: true, updatedAt });

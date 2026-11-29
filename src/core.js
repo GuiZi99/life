@@ -3,7 +3,7 @@
    数据、日期、家务、记录、感悟记忆、教练报告
    ============================================================ */
 
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 const STORAGE_KEY = 'guijia.life.v2';
 const DAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];

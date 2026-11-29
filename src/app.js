@@ -274,7 +274,7 @@ async function decryptSync(payload, code) {
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
-async function syncApi(method, body) {
+async function syncApi(method, body, extraHeaders = {}) {
   const cfg = loadSyncConfig();
   if (!cfg.code) throw new Error('还没有设置同步码。');
   const res = await fetch('/api/sync', {
@@ -282,7 +282,8 @@ async function syncApi(method, body) {
     cache: 'no-store',
     headers: {
       'Authorization': 'Bearer ' + cfg.code,
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      ...extraHeaders
     },
     body: body ? JSON.stringify(body) : undefined
   });
@@ -315,22 +316,59 @@ async function fetchCloud() {
   };
 }
 
+function mergeCloudState(local, remote) {
+  const merged = { ...local };
+  const byKey = (localList, remoteList, keyFn) => {
+    const map = new Map();
+    (remoteList || []).forEach(item => { if (item) map.set(keyFn(item), item); });
+    (localList || []).forEach(item => { if (item) map.set(keyFn(item), item); });
+    return [...map.values()];
+  };
+  merged.choresDone = { ...(remote.choresDone || {}) };
+  Object.entries(local.choresDone || {}).forEach(([date, ids]) => {
+    merged.choresDone[date] = [...new Set([...(merged.choresDone[date] || []), ...(ids || [])])];
+  });
+  merged.savings = byKey(local.savings, remote.savings, item => item.month);
+  merged.workouts = byKey(local.workouts, remote.workouts, item => item.id || `${item.date}|${item.type}|${item.min}`);
+  merged.sleep = byKey(local.sleep, remote.sleep, item => item.date);
+  merged.insights = byKey(local.insights, remote.insights, item => item.date);
+  if (!merged.report) merged.report = remote.report || null;
+  merged.updatedAt = Math.max(Number(local.updatedAt) || 0, Number(remote.updatedAt) || 0);
+  return normalizeState(merged);
+}
+
 async function syncPush(options = {}) {
   const cfg = loadSyncConfig();
   if (!cfg.enabled || !cfg.code) return false;
-  if (!state.updatedAt) state.updatedAt = Date.now();
+  let cloud = null;
+  try {
+    cloud = await fetchCloud();
+  } catch (err) {
+    syncRuntime.error = String(err.message || err).slice(0, 160);
+    if (!options.silent) toast(syncRuntime.error);
+    return false;
+  }
+  if (cloud && !cloud.empty) {
+    // 上传前先合并云端，避免手机的空状态覆盖电脑已有的睡眠/感悟。
+    state = mergeCloudState(state, cloud.state);
+    save({ touch: false, sync: false });
+  }
+  state.updatedAt = Date.now();
   try {
     const payload = await encryptSync({ state, updatedAt: state.updatedAt }, cfg.code);
     await syncApi('PUT', {
       payload,
       updatedAt: state.updatedAt,
       deviceId: cfg.deviceId
+    }, {
+      'X-Sync-Sleep': String(state.sleep.length),
+      'X-Sync-Insights': String(state.insights.length)
     });
     cfg.lastSyncedAt = Date.now();
     saveSyncConfig(cfg);
     syncRuntime.error = '';
     syncRuntime.cloud = { sleep: state.sleep.length, insights: state.insights.length, updatedAt: state.updatedAt };
-    if (!options.silent) toast('本机记录已上传');
+    if (!options.silent) toast('本机记录已合并并上传');
     return true;
   } catch (err) {
     syncRuntime.error = String(err.message || err).slice(0, 160);
@@ -444,7 +482,7 @@ async function downloadCloud() {
   try {
     const cloud = await fetchCloud();
     if (cloud.empty) {
-      toast('这个同步码还没有云端记录');
+      toast('云端没有记录。请确认手机同步码尾号和电脑完全一致，并先在电脑点“上传本机”');
       return;
     }
     if (!window.confirm('从云端下载会覆盖本机记录，确定继续吗？')) return;
@@ -466,7 +504,7 @@ function scheduleCloudSync() {
   if (!cfg.enabled || !cfg.code) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
-    if (!syncRuntime.busy) syncPush({ silent: true });
+    if (!syncRuntime.busy) syncNow({ silent: true });
   }, 1600);
 }
 

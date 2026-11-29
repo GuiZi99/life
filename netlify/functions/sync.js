@@ -1115,6 +1115,20 @@ var HEADERS = {
 function reply(statusCode, body) {
   return { statusCode, headers: HEADERS, body: JSON.stringify(body) };
 }
+function headerValue(event, name) {
+  const headers = event.headers || {};
+  const wanted = name.toLowerCase();
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === wanted) return headers[key];
+  }
+  return void 0;
+}
+function countHeader(event, name) {
+  const raw = headerValue(event, name);
+  if (raw === void 0 || raw === null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
 function codeFrom(event) {
   const headers = event.headers || {};
   const raw = headers.authorization || headers.Authorization || "";
@@ -1157,7 +1171,9 @@ exports.handler = async function handler(event) {
         payload: record.payload,
         updatedAt: Number(record.updatedAt) || 0,
         deviceId: String(record.deviceId || ""),
-        savedAt: Number(record.savedAt) || 0
+        savedAt: Number(record.savedAt) || 0,
+        sleepCount: Number(record.sleepCount) || 0,
+        insightsCount: Number(record.insightsCount) || 0
       });
     }
     if (method === "DELETE") {
@@ -1184,11 +1200,32 @@ exports.handler = async function handler(event) {
     if (updatedAt <= 0) {
       return reply(400, { ok: false, error: "\u7F3A\u5C11\u66F4\u65B0\u65F6\u95F4\u3002" });
     }
+    const sleepCount = countHeader(event, "x-sync-sleep");
+    const insightsCount = countHeader(event, "x-sync-insights");
+    const hasCounts = sleepCount !== null && insightsCount !== null;
+    const existing = await store.get(key, { type: "json" });
+    const existingRich = !!existing && Number(existing.sleepCount || 0) + Number(existing.insightsCount || 0) > 0;
+    if (existingRich) {
+      if (!hasCounts) {
+        return reply(409, {
+          ok: false,
+          error: "\u8FD9\u6B21\u4E0A\u4F20\u6CA1\u6709\u5E26\u8BB0\u5F55\u8BA1\u6570\uFF0C\u5DF2\u62D2\u7EDD\u8986\u76D6\u4E91\u7AEF\u3002\u8BF7\u5237\u65B0\u624B\u673A\u9875\u9762\u540E\u91CD\u8BD5\u3002"
+        });
+      }
+      if (sleepCount + insightsCount === 0) {
+        return reply(409, {
+          ok: false,
+          error: "\u8FD9\u6B21\u4E0A\u4F20\u6CA1\u6709\u7761\u7720\u6216\u611F\u609F\u8BB0\u5F55\uFF0C\u5DF2\u62D2\u7EDD\u8986\u76D6\u4E91\u7AEF\u3002\u8BF7\u5148\u5237\u65B0\u9875\u9762\u518D\u4E0B\u8F7D\u4E91\u7AEF\u3002"
+        });
+      }
+    }
     await store.setJSON(key, {
       payload,
       updatedAt,
       deviceId,
-      savedAt: Date.now()
+      savedAt: Date.now(),
+      sleepCount: hasCounts ? sleepCount : 0,
+      insightsCount: hasCounts ? insightsCount : 0
     });
     return reply(200, { ok: true, updatedAt });
   } catch (err) {

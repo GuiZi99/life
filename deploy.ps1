@@ -27,7 +27,7 @@ Get-ChildItem netlify\functions\health.js, netlify\functions\report.js | ForEach
 if ($LASTEXITCODE -ne 0) { throw 'Syntax error: sync-source.js' }
 
 Write-Host '2/4 Build single HTML...'
-python build.py
+& $node build.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 
 Write-Host '3/4 Bundle sync function...'

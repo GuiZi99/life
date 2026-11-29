@@ -366,6 +366,7 @@ function syncSheet() {
     ${cfg.lastSyncedAt ? `<small>本机上次同步 ${fmtMD(keyOf(new Date(cfg.lastSyncedAt)))} ${pad2(new Date(cfg.lastSyncedAt).getHours())}:${pad2(new Date(cfg.lastSyncedAt).getMinutes())}</small>` : '<small>还没有完成首次同步</small>'}
     <small>本机：睡眠 ${state.sleep.length} 条 · 感悟 ${state.insights.length} 条</small>
     ${syncRuntime.cloud ? `<small>云端：睡眠 ${syncRuntime.cloud.sleep} 条 · 感悟 ${syncRuntime.cloud.insights} 条</small>` : ''}
+    <small>同步码尾号 ${esc(cfg.code.slice(-4))} · 两台设备必须完全一致</small>
   </div>
   <div class="sync-buttons">
     <button class="btn primary" type="button" data-action="sync-upload" ${busy ? 'disabled' : ''}>上传本机</button>
