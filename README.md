@@ -44,7 +44,7 @@ npx netlify-cli deploy --prod --dir=dist --functions=netlify/functions
 
 ### GitHub 自动构建
 
-代码仓库：**https://github.com/GuiZi99/life**（`main` 分支已推送）。
+代码仓库：**https://github.com/GuiZi99/life**（`main` 分支已推送，已连接 Netlify 自动构建）。
 
 `netlify.toml` 已经配置了 `command = "node build.mjs"`，所以 Netlify 接上仓库后，每次 push 都会自动构建并发布。还差一次 Netlify 侧的仓库授权：
 
