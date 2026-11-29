@@ -151,7 +151,7 @@ function importBackup(file) {
 
 const SYNC_STORAGE_KEY = 'guijia.sync.v1';
 const SYNC_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-let syncRuntime = { busy: false, error: '', lastAt: 0 };
+let syncRuntime = { busy: false, error: '', lastAt: 0, cloud: null };
 let syncTimer = null;
 let syncApplying = false;
 
@@ -296,13 +296,22 @@ async function syncApi(method, body) {
 async function fetchCloud() {
   const cfg = loadSyncConfig();
   const data = await syncApi('GET');
-  if (data.empty) return { empty: true };
+  if (data.empty) {
+    syncRuntime.cloud = { sleep: 0, insights: 0, updatedAt: 0 };
+    return { empty: true };
+  }
   const decoded = await decryptSync(data.payload, cfg.code);
   const remoteState = normalizeState(decoded.state || decoded);
+  const summary = {
+    sleep: remoteState.sleep.length,
+    insights: remoteState.insights.length,
+    updatedAt: Number(decoded.updatedAt || data.updatedAt || remoteState.updatedAt) || 0
+  };
+  syncRuntime.cloud = summary;
   return {
     empty: false,
     state: remoteState,
-    updatedAt: Number(decoded.updatedAt || data.updatedAt || remoteState.updatedAt) || 0
+    updatedAt: summary.updatedAt
   };
 }
 
@@ -320,6 +329,7 @@ async function syncPush(options = {}) {
     cfg.lastSyncedAt = Date.now();
     saveSyncConfig(cfg);
     syncRuntime.error = '';
+    syncRuntime.cloud = { sleep: state.sleep.length, insights: state.insights.length, updatedAt: state.updatedAt };
     if (!options.silent) toast('本机记录已上传');
     return true;
   } catch (err) {
@@ -361,7 +371,16 @@ async function syncNow(options = {}) {
         if (!options.silent) toast('已使用云端记录');
       }
     } else if ((state.updatedAt || 0) > cloud.updatedAt) {
-      await syncPush({ silent: true });
+      // 手机上刚打开、还是空白状态时，不要用空白记录覆盖云端已有的睡眠/感悟。
+      const localBlank = state.sleep.length === 0 && state.insights.length === 0;
+      const cloudHasRecords = cloud.state.sleep.length > 0 || cloud.state.insights.length > 0;
+      if (options.silent && localBlank && cloudHasRecords) {
+        adoptCloud(cloud);
+        cfg.lastSyncedAt = Date.now();
+        saveSyncConfig(cfg);
+      } else {
+        await syncPush({ silent: true });
+      }
     } else {
       cfg.lastSyncedAt = Date.now();
       saveSyncConfig(cfg);
@@ -396,8 +415,12 @@ async function connectSync(code) {
         saveSyncConfig(cfg);
         toast('已连接，使用云端记录');
       } else {
-        await syncPush({ silent: true });
-        toast('已连接，本机记录已上传');
+        cfg.lastSyncedAt = 0;
+        saveSyncConfig(cfg);
+        toast('已保留本机记录，云端没有改动；需要覆盖云端时点“上传本机”');
+        closeSheet();
+        render();
+        return;
       }
     }
     closeSheet();
