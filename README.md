@@ -44,17 +44,15 @@ npx netlify-cli deploy --prod --dir=dist --functions=netlify/functions
 
 ### GitHub 自动构建
 
-`netlify.toml` 已经配置了 `command = "node build.mjs"`，所以 GitHub 仓库接到 Netlify 后，每次 push 都会自动构建并发布。当前代码已经在一个本地 git 仓库里提交；还差一次 GitHub 账号授权来创建远端仓库：
+代码仓库：**https://github.com/GuiZi99/life**（`main` 分支已推送）。
 
-1. 在 GitHub 新建一个空仓库（不要勾选 README）。
-2. 在项目目录执行：
-   ```bash
-   git remote add origin https://github.com/<你的用户名>/<仓库名>.git
-   git push -u origin main
-   ```
-3. 在 Netlify 项目 Settings → Build & deploy → Link repository，选择这个仓库；构建命令保持 `node build.mjs`，发布目录 `dist`。
+`netlify.toml` 已经配置了 `command = "node build.mjs"`，所以 Netlify 接上仓库后，每次 push 都会自动构建并发布。还差一次 Netlify 侧的仓库授权：
 
-之后电脑上改完代码，`git add . && git commit -m "..." && git push`，Netlify 会自动发布到同一网址。
+1. 打开 https://app.netlify.com/projects/guijia-life-coach/configuration/deploys
+2. 点 **Link repository**，选择 GitHub → `GuiZi99/life`
+3. 构建命令填 `node build.mjs`，发布目录填 `dist`
+
+之后电脑上改完代码，`git add . && git commit -m "..." && git push`，Netlify 会自动发布到同一网址，手机刷新即可。
 
 > **代码更新 ≠ 数据同步**：部署只替换网页文件，浏览器里的 localStorage 记录会保留。手机和电脑仍是两份本地数据；需要两端一致时，用「设置 → 云端同步」连同一串同步码。
 
