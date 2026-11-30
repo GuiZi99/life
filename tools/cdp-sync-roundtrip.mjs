@@ -106,9 +106,27 @@ const merged = await evaluate(`(async () => {
 })()`);
 const cloudAfterMerge = await evaluate(`fetchCloud().then(c => ({ sleep: c.state?.sleep?.length, insights: c.state?.insights?.length }))`);
 
+// Simulate a cloud snapshot containing only today, while local also has yesterday:
+// adopting cloud must keep the local-only yesterday insight.
+const adoptUnion = await evaluate(`(() => {
+  const k = keyOf();
+  const y = addDays(k, -1);
+  state.insights.push({ id: 'local_yesterday', date: y, text: '昨天的感悟', stage: 0, nextReview: addDays(y, 1), lastReviewed: null, createdAt: new Date().toISOString() });
+  save({ sync: false });
+  const cloudOnlyToday = normalizeState({
+    ...state,
+    sleep: [],
+    insights: state.insights.filter(item => item.date === k),
+    updatedAt: Date.now() + 10000
+  });
+  adoptCloud({ state: cloudOnlyToday, updatedAt: Date.now() + 10000 });
+  return { dates: state.insights.map(item => item.date).sort(), count: state.insights.length };
+})()`);
+await sleep(2200);
+
 // Clean up the test slot.
 await evaluate(`fetch('/api/sync', { method: 'DELETE', headers: { Authorization: 'Bearer ' + ${JSON.stringify(CODE)} } }).then(r => r.status)`);
 
-console.log(JSON.stringify({ code: CODE, seeded, cloud, adopted, merged, cloudAfterMerge, errors }, null, 2));
+console.log(JSON.stringify({ code: CODE, seeded, cloud, adopted, merged, cloudAfterMerge, adoptUnion, errors }, null, 2));
 await cmd('Browser.close').catch(() => {});
 edge.kill();

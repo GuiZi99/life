@@ -316,12 +316,14 @@ async function fetchCloud() {
   };
 }
 
-function mergeCloudState(local, remote) {
+function mergeCloudState(local, remote, prefer = 'local') {
   const merged = { ...local };
   const byKey = (localList, remoteList, keyFn) => {
     const map = new Map();
-    (remoteList || []).forEach(item => { if (item) map.set(keyFn(item), item); });
-    (localList || []).forEach(item => { if (item) map.set(keyFn(item), item); });
+    const first = prefer === 'local' ? remoteList : localList;
+    const second = prefer === 'local' ? localList : remoteList;
+    (first || []).forEach(item => { if (item) map.set(keyFn(item), item); });
+    (second || []).forEach(item => { if (item) map.set(keyFn(item), item); });
     return [...map.values()];
   };
   merged.choresDone = { ...(remote.choresDone || {}) };
@@ -332,7 +334,11 @@ function mergeCloudState(local, remote) {
   merged.workouts = byKey(local.workouts, remote.workouts, item => item.id || `${item.date}|${item.type}|${item.min}`);
   merged.sleep = byKey(local.sleep, remote.sleep, item => item.date);
   merged.insights = byKey(local.insights, remote.insights, item => item.date);
-  if (!merged.report) merged.report = remote.report || null;
+  if (prefer === 'remote') {
+    if (remote.report) merged.report = remote.report;
+  } else if (!merged.report) {
+    merged.report = remote.report || null;
+  }
   merged.updatedAt = Math.max(Number(local.updatedAt) || 0, Number(remote.updatedAt) || 0);
   return normalizeState(merged);
 }
@@ -379,12 +385,15 @@ async function syncPush(options = {}) {
 
 function adoptCloud(cloud) {
   syncApplying = true;
-  state = cloud.state;
-  state.updatedAt = cloud.updatedAt;
+  // 以云端同日期记录为准，但保留本机独有的睡眠/感悟，避免任何一端被整份覆盖。
+  state = mergeCloudState(state, cloud.state, 'remote');
+  state.updatedAt = Date.now();
   save({ touch: false, sync: false });
   syncApplying = false;
   applyTheme();
   render();
+  // 把本机独有、云端还没有的记录补传回去。
+  scheduleCloudSync();
 }
 
 async function syncNow(options = {}) {
@@ -406,7 +415,7 @@ async function syncNow(options = {}) {
         adoptCloud(cloud);
         cfg.lastSyncedAt = Date.now();
         saveSyncConfig(cfg);
-        if (!options.silent) toast('已使用云端记录');
+        if (!options.silent) toast('已合并云端记录，本机独有记录也保留了');
       }
     } else if ((state.updatedAt || 0) > cloud.updatedAt) {
       // 手机上刚打开、还是空白状态时，不要用空白记录覆盖云端已有的睡眠/感悟。
@@ -451,7 +460,7 @@ async function connectSync(code) {
         adoptCloud(cloud);
         cfg.lastSyncedAt = Date.now();
         saveSyncConfig(cfg);
-        toast('已连接，使用云端记录');
+        toast('已连接，云端为主，本机独有记录也保留了');
       } else {
         cfg.lastSyncedAt = 0;
         saveSyncConfig(cfg);
@@ -489,7 +498,7 @@ async function downloadCloud() {
     adoptCloud(cloud);
     cfg.lastSyncedAt = Date.now();
     saveSyncConfig(cfg);
-    toast('已从云端下载');
+    toast('已从云端下载并合并，本机独有记录也保留了');
   } catch (err) {
     toast(String(err.message || err).slice(0, 160));
   } finally {
