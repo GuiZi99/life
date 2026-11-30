@@ -3,7 +3,7 @@
    数据、日期、家务、记录、感悟记忆、教练报告
    ============================================================ */
 
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.1.3';
 const STORAGE_KEY = 'guijia.life.v2';
 const DAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -97,6 +97,12 @@ function weekDates(date = new Date()) {
 function fmtMD(key) {
   const d = dateOf(key);
   return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function fmtTime(value) {
+  const d = value ? new Date(value) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
 function fmtDateCN(key) {
@@ -441,35 +447,33 @@ function bedTrend(now = new Date()) {
 
 /* ---------- insights & memory ---------- */
 
+function insightsOn(dateKey = keyOf()) {
+  return state.insights
+    .filter(item => item.date === dateKey)
+    .sort((a, b) =>
+      String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
+      String(a.id || '').localeCompare(String(b.id || ''))
+    );
+}
+
 function insightFor(dateKey = keyOf()) {
-  return state.insights.find(item => item.date === dateKey) || null;
+  return insightsOn(dateKey)[0] || null;
 }
 
 function saveInsight(text, now = new Date()) {
   const key = keyOf(now);
   const clean = String(text || '').trim();
   if (!clean) return null;
-  let item = insightFor(key);
-  if (item) {
-    const changed = item.text !== clean;
-    item.text = clean;
-    if (changed) {
-      item.stage = 0;
-      item.nextReview = addDays(key, 1);
-      item.lastReviewed = null;
-    }
-  } else {
-    item = {
-      id: uid('insight'),
-      date: key,
-      text: clean,
-      stage: 0,
-      nextReview: addDays(key, 1),
-      lastReviewed: null,
-      createdAt: new Date().toISOString()
-    };
-    state.insights.push(item);
-  }
+  const item = {
+    id: uid('insight'),
+    date: key,
+    text: clean,
+    stage: 0,
+    nextReview: addDays(key, 1),
+    lastReviewed: null,
+    createdAt: new Date().toISOString()
+  };
+  state.insights.push(item);
   save();
   return item;
 }
@@ -521,13 +525,15 @@ function buildAIPrompt(now = new Date()) {
   const saved = savingsThisMonth(now);
   const sleep = avgSleep(7, now);
   const bed = avgBedtime(7, now);
-  const insight = insightFor(keyOf(now));
+  const todayInsights = insightsOn(keyOf(now));
   const due = sortedReminders(now)
     .filter(item => item.overdue > 0 || item.nextReview === keyOf(now))
     .slice(0, 6)
     .map(item => ({ date: item.date, text: item.text }));
   const recent = [...state.insights]
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .sort((a, b) =>
+      String(b.date).localeCompare(String(a.date)) ||
+      String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
     .slice(0, 5)
     .map(item => ({ date: item.date, text: item.text }));
   const context = {
@@ -556,7 +562,7 @@ function buildAIPrompt(now = new Date()) {
     },
     saving: { thisMonth: saved, goal: MODULES.money.goal },
     sleep: { averageHours: sleep, averageBedtime: bed, goal: MODULES.sleep.goal },
-    todayInsight: insight ? insight.text : '',
+    todayInsights: todayInsights.map(item => item.text),
     recentInsights: recent,
     dueInsights: due
   };
@@ -566,7 +572,7 @@ ${JSON.stringify(context, null, 2)}
 
 写作要求：
 - 中文，150—500 字，3—4 个自然段，语气温和、具体，不评判、不喊口号。
-- 先观察今天的完成、运动、储蓄、睡眠和感悟，引用具体数字，但不要逐条复述。
+- 先观察今天的完成、运动、储蓄、睡眠和感悟，引用具体数字，但不要逐条复述；如果今天写了多条感悟，可以只点出共同的感觉。
 - 再给一个明天可以尝试的、小到不用下决心的建议，尽量接住“看到家务就烦、手机停不下来、舍不得睡”这些卡点。
 - 最后基于目标和卡点，描述如果这样的日子继续五年，用户可能过上什么样的生活；要具体、有画面感，但不要编造记录里没有的事实。
 - 只输出报告正文，不要标题、列表或 Markdown。`;
@@ -579,7 +585,7 @@ function buildReport(now = new Date()) {
   const sleep = avgSleep(7, now);
   const bed = avgBedtime(7, now);
   const bedLate = bed ? bedMinutes(bed) >= 23 * 60 + 30 : false;
-  const insight = insightFor(keyOf(now));
+  const todayInsights = insightsOn(keyOf(now));
   const due = sortedReminders(now).filter(item => item.overdue > 0 || item.nextReview === keyOf(now)).length;
 
   let observation = '';
@@ -592,8 +598,14 @@ function buildReport(now = new Date()) {
   } else {
     observation += '睡眠还没有记录。';
   }
-  if (insight) {
-    observation += `你写道：“${insight.text.length > 30 ? insight.text.slice(0, 30) + '…' : insight.text}”。`;
+  if (todayInsights.length) {
+    const first = todayInsights[0].text;
+    const preview = first.length > 30 ? first.slice(0, 30) + '…' : first;
+    if (todayInsights.length === 1) {
+      observation += `你写道：“${preview}”。`;
+    } else {
+      observation += `你今天写下了 ${todayInsights.length} 条感悟，其中一条是：“${preview}”。`;
+    }
   }
   if (due) observation += `有 ${due} 条感悟，到了可以回看的时候。`;
 

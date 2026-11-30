@@ -333,7 +333,7 @@ function mergeCloudState(local, remote, prefer = 'local') {
   merged.savings = byKey(local.savings, remote.savings, item => item.month);
   merged.workouts = byKey(local.workouts, remote.workouts, item => item.id || `${item.date}|${item.type}|${item.min}`);
   merged.sleep = byKey(local.sleep, remote.sleep, item => item.date);
-  merged.insights = byKey(local.insights, remote.insights, item => item.date);
+  merged.insights = byKey(local.insights, remote.insights, item => item.id || `${item.date}|${item.text}`);
   if (prefer === 'remote') {
     if (remote.report) merged.report = remote.report;
   } else if (!merged.report) {
@@ -841,10 +841,10 @@ document.addEventListener('submit', event => {
       toast('先写一句，再存下来');
       return;
     }
-    const existed = !!insightFor(keyOf(now));
     saveInsight(text, now);
+    const count = insightsOn(keyOf(now)).length;
     render({ keepScroll: true });
-    toast(existed ? '今天的感悟已更新' : '已经存下这句话');
+    toast(count > 1 ? `已记下今天第 ${count} 条` : '已经存下这条感悟');
     return;
   }
 

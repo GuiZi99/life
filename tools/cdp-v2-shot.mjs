@@ -124,12 +124,21 @@ await evaluate(`window.scrollTo(0, 0)`);
 await sleep(250);
 
 await navigate(`${BASE}?demo=1#/insights`);
+await evaluate(`(() => {
+  const k = keyOf();
+  state.insights.push({ id: 'demo_extra_insight', date: k, text: '今天又想通了一点点：先把眼前这一件做好，就已经在往前走了。', stage: 0, nextReview: addDays(k, 1), lastReviewed: null, createdAt: new Date().toISOString() });
+  render();
+})()`);
+await sleep(400);
 await metrics('insights');
 await shot('v2-insights.png', { full: true });
 
 await navigate(`${BASE}?demo=1#/coach`);
 await shot('v2-coach-empty.png');
-await evaluate(`document.querySelector('[data-action="generate-report"]').click()`);
+await evaluate(`(() => {
+  const btn = document.querySelector('[data-action="generate-local"]') || document.querySelector('[data-action="generate-report"]');
+  if (btn) btn.click();
+})()`);
 await sleep(700);
 await metrics('coach-report');
 await sleep(1900);

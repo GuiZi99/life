@@ -183,13 +183,15 @@ check('no generated reminder field', storedInsight.text === originalInsight && s
 await evaluate(`document.querySelector('textarea[name="text"]').value = '今天有点累，但还是把袜子洗了。';`);
 await evaluate(`document.querySelector('[data-form="insight"]').requestSubmit()`);
 await sleep(600);
-const oneInsight = await evaluate(`JSON.parse(localStorage.getItem('guijia.life.v2')).insights`);
-check('one insight per day', oneInsight.length === 1 && oneInsight[0].text.includes('袜子'), `${oneInsight.length} insight`);
+const twoInsights = await evaluate(`JSON.parse(localStorage.getItem('guijia.life.v2')).insights`);
+check('multiple insights per day', twoInsights.length === 2 && twoInsights.every(item => item.text), `${twoInsights.length} insights`);
+check('both insights visible', await evaluate(`document.querySelectorAll('.reminder-row').length`) === 2);
+check('insight input clears', await evaluate(`document.querySelector('textarea[name="text"]').value`) === '');
 
-await evaluate(`document.querySelector('[data-action="review-reminder"]').click()`);
+await evaluate(`[...document.querySelectorAll('[data-action="review-reminder"]')].find(btn => btn.closest('.reminder-row').innerText.includes('袜子')).click()`);
 await sleep(500);
-const stage = await evaluate(`JSON.parse(localStorage.getItem('guijia.life.v2')).insights[0].stage`);
-check('review advances stage', stage === 1, `stage ${stage}`);
+const reviewedSock = await evaluate(`JSON.parse(localStorage.getItem('guijia.life.v2')).insights.find(item => item.text.includes('袜子')).stage`);
+check('review advances stage', reviewedSock === 1, `stage ${reviewedSock}`);
 
 // Coach (this regression uses the local fallback; AI path is in cdp-ai-test)
 await evaluate(`location.hash='#/coach'`);

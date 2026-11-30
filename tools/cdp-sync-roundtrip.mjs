@@ -124,9 +124,17 @@ const adoptUnion = await evaluate(`(() => {
 })()`);
 await sleep(2200);
 
+const sameDayMerge = await evaluate(`(() => {
+  const k = keyOf();
+  const mk = (id, text) => ({ id, date: k, text, stage: 0, nextReview: addDays(k, 1), lastReviewed: null, createdAt: new Date().toISOString() });
+  const local = normalizeState({ ...state, insights: [mk('a', 'A'), mk('b', 'B')], updatedAt: Date.now() });
+  const remote = normalizeState({ ...state, insights: [mk('c', 'C')], updatedAt: Date.now() + 1000 });
+  return mergeCloudState(local, remote, 'remote').insights.length;
+})()`);
+
 // Clean up the test slot.
 await evaluate(`fetch('/api/sync', { method: 'DELETE', headers: { Authorization: 'Bearer ' + ${JSON.stringify(CODE)} } }).then(r => r.status)`);
 
-console.log(JSON.stringify({ code: CODE, seeded, cloud, adopted, merged, cloudAfterMerge, adoptUnion, errors }, null, 2));
+console.log(JSON.stringify({ code: CODE, seeded, cloud, adopted, merged, cloudAfterMerge, adoptUnion, sameDayMerge, errors }, null, 2));
 await cmd('Browser.close').catch(() => {});
 edge.kill();

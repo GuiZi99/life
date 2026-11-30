@@ -177,30 +177,28 @@ function modulesView(now = new Date()) {
 }
 
 function insightView(now = new Date()) {
-  const today = keyOf(now);
-  const todayInsight = insightFor(today);
   const insights = sortedReminders(now);
 
   return `${topbar(now)}
-  ${pageHead('ONE LINE A DAY', '感悟', '今天的一句话，过一阵子回来看看。')}
+  ${pageHead('ONE LINE A DAY', '感悟', '今天的每一句话，过一阵子回来看看。')}
   <section class="insight-card">
     <form data-form="insight">
-      <label class="field-label" for="insight-text">今天想留下的一句话</label>
-      <textarea class="textarea insight-textarea" id="insight-text" name="text" maxlength="140" rows="4" placeholder="比如：回家看到水槽里的碗，整个人就泄气了。">${esc(todayInsight?.text || '')}</textarea>
-      <div class="form-between"><span>一句就够，不用组织语言。</span><button class="btn primary" type="submit">${todayInsight ? '更新今天的感悟' : '存下今天的感悟'}</button></div>
+      <label class="field-label" for="insight-text">今天想记下的感悟</label>
+      <textarea class="textarea insight-textarea" id="insight-text" name="text" maxlength="140" rows="4" placeholder="比如：回家看到水槽里的碗，整个人就泄气了。"></textarea>
+      <div class="form-between"><span>想到什么就记什么，可以连续写多条。</span><button class="btn primary" type="submit">存下这条感悟</button></div>
     </form>
   </section>
 
   ${sectionHead('过往感悟', `${insights.length} 条 · 按记忆优先`)}
   <section class="reminder-list">
     ${insights.length ? insights.map(item => `<article class="reminder-row ${item.status.tone === 'due' ? 'is-due' : ''}">
-      <div class="reminder-head"><span class="due-pill ${item.status.tone}">${item.status.label}</span><span class="reminder-date">${fmtMD(item.date)}</span></div>
+      <div class="reminder-head"><span class="due-pill ${item.status.tone}">${item.status.label}</span><span class="reminder-date">${fmtMD(item.date)}${item.createdAt ? ` · ${esc(fmtTime(item.createdAt))}` : ''}</span></div>
       <p class="reminder-text">${esc(item.text)}</p>
       <div class="reminder-foot">
         <span class="memory">${stageDots(item.stage)}<em>记忆 ${item.stage + 1}/6</em></span>
         <button class="mini-btn" type="button" data-action="review-reminder" data-id="${item.id}">记住了</button>
       </div>
-    </article>`).join('') : emptyState('🌱', '还没有感悟', '写下今天的一句话，它会留在这里。')}
+    </article>`).join('') : emptyState('🌱', '还没有感悟', '写下今天的感悟，它会留在这里。')}
   </section>
   <p class="home-foot">越久没回看的越靠前。忘了也没关系，回来就好。</p>`;
 }
