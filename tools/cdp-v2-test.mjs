@@ -193,6 +193,12 @@ await sleep(500);
 const reviewedSock = await evaluate(`JSON.parse(localStorage.getItem('guijia.life.v2')).insights.find(item => item.text.includes('袜子')).stage`);
 check('review advances stage', reviewedSock === 1, `stage ${reviewedSock}`);
 
+const promptHasBoth = await evaluate(`(() => {
+  const prompt = buildAIPrompt(new Date());
+  return prompt.includes('让ai做编码的活') && prompt.includes('把袜子洗了');
+})()`);
+check('AI prompt includes all today insights', promptHasBoth === true);
+
 // Coach (this regression uses the local fallback; AI path is in cdp-ai-test)
 await evaluate(`location.hash='#/coach'`);
 await sleep(500);
